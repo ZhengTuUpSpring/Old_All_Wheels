@@ -1,0 +1,49 @@
+#ifndef HIPNUC14_H
+#define HIPNUC14_H
+
+#include "stdint.h"
+#include "usart.h"
+#include "FreeRTOS.h"
+#include "task.h"
+#include "cmsis_os.h"
+#include "RingBuffer.h"
+
+#define HIPNNUC_BUFFER_SIZE 512
+#define HIPNUC_PACKET_SIZE  82
+#define HIPNUC_DATA_SIZE    76
+
+typedef enum {
+    HIPNUC_OK                          = 0,
+    HIPNUC_HANDLE_ERR                  = 1,
+    HIPNUC_PACKET_NOTFIND_FRAME_HEADER = 2,
+    HIPNUC_PACKEY_LESS                 = 3,
+    HIPNUC_CRC_ERROR                   = 4
+} HIPNUC_STATE_t;
+
+typedef struct
+{
+    float acc[3];       /* Acceleration          */
+    float gyr[3];       /* Angular velocity      */
+    float mag[3];       /* Magnetic field        */
+    float quat[4];      /* Attitude: quaternion  */
+    float pressure;     /* Air pressure          */
+    uint32_t timestamp; /* Timestamp             */
+    float roll;
+    float pitch;
+    float yaw;
+} Hipnuc_data_t;
+
+typedef struct
+{
+    RingBuffer_t rb;
+    Hipnuc_data_t hp;
+    UART_HandleTypeDef *huart;
+    osThreadId_t task_handle;
+} Hipnuc_Handle_t;
+
+HIPNUC_STATE_t Hipnuc_Init(Hipnuc_Handle_t *hph, UART_HandleTypeDef *huart, osThreadId_t task_handle,
+                           uint8_t *buffer, uint16_t buffer_size);
+HIPNUC_STATE_t Hipnuc_Event_Callback(Hipnuc_Handle_t *hph, uint16_t Size);
+HIPNUC_STATE_t Hipnuc_Resolving(Hipnuc_Handle_t *imu);
+
+#endif

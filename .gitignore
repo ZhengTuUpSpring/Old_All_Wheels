@@ -1,0 +1,36 @@
+# ===== 备份压缩包 / 截图（不提交）=====
+*.zip
+*.png
+*.jpg
+*.jpeg
+
+# ===== Keil MDK 编译产物 =====
+*.o
+*.d
+*.dep
+*.crf
+*.lst
+*.axf
+*.elf
+*.map
+*.htm
+*.lnp
+*.iex
+*.sct
+*.hex
+*.bin
+*.bak
+*.tmp
+
+# Keil 用户 GUI 布局文件（机器相关）
+*.uvguix.*
+
+# Keil 生成目录
+MDK-ARM/DebugConfig/
+MDK-ARM/RTE/
+MDK-ARM/Listings/
+MDK-ARM/Objects/
+
+# JVM / 工具崩溃日志
+hs_err_pid*.log
+
