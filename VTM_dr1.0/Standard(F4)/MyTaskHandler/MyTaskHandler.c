@@ -184,6 +184,18 @@ void StartUartRecvTask(void *argument)
 {
     for (;;)
     {
+//			float exp_deg=
+//				(Gimbal.epid.Exp>180.0f)?
+//			  (Gimbal.epid.Exp -360.0f):
+//			  Gimbal.epid .Exp;
+//printf("%.2f,%.2f,%.2f,%.2f,%.1f\n",
+//       exp_deg,    /* 通道0: 外环目标角度 (°) */
+//       Gimbal.epid.Real,   /* 通道1: 外环实际角度 Hip.hp.yaw (°) */
+//       Gimbal.ipid.Exp,    /* 通道2: 内环目标速度 (RPM) */
+//       Gimbal.ipid.Real,   /* 通道3: 内环实际速度 gm6020.speed (RPM) */
+//       Gimbal.ipid.Tout);  /* 通道4: 内环输出电流/电压 */
+//			
+//			
         //		if(RC.s1 == 1)
         //		{
         //			speed = 0.0f;
@@ -195,7 +207,7 @@ void StartUartRecvTask(void *argument)
 //        printf("%f,%f\n",Chassis_Power_Modul.act_chassis_power,Chassis_Power_Modul.wheel.pre_chassis_power);
 //		printf("%d\n",Wheel[0].m3508.Velocity);
         fire_task();
-        vTaskDelay(pdMS_TO_TICKS(50));
+        vTaskDelay(pdMS_TO_TICKS(50));//测试10
         //		HAL_UART_Receive(&huart1,(uint8_t *)uart_recv_buf,sizeof(uart_recv_buf),1);
         //		vTaskDelay(pdMS_TO_TICKS(1));
     }

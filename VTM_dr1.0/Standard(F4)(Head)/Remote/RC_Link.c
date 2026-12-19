@@ -435,14 +435,26 @@ void RC_Link_Update(RC_Link_Handle_t *link, VTM_Handle_t *vt, bool auto_shoot, b
         link->cmd.auto_aim_on     = link->dr16.auto_aim_flag;
 
         /* 经典发射映射: 右拨杆 上=全关 / 中=开摩擦轮 / 下=开摩擦轮+拨弹 */
-        bool fric = (dr16_active.s2 == DR16_SW_MID) || (dr16_active.s2 == DR16_SW_DOWN);
-        bool trig = (dr16_active.s2 == DR16_SW_DOWN);
-        if (heat_limit_flag)
-        {
-            trig = false;
-        }
-        link->cmd.friction_on = fric;
-        link->cmd.trigger_on  = trig;
+//        bool fric = (dr16_active.s2 == DR16_SW_MID) || (dr16_active.s2 == DR16_SW_DOWN);
+//        bool trig = (dr16_active.s2 == DR16_SW_DOWN);
+//        if (heat_limit_flag)
+//        {
+//            trig = false;
+//        }
+//        link->cmd.friction_on = fric;
+//        link->cmd.trigger_on  = trig;
+bool fric = (dr16_active.s2 == DR16_SW_MID) || (dr16_active.s2 == DR16_SW_DOWN);
+bool trig = (dr16_active.s2 == DR16_SW_DOWN);
+if (link->cmd.auto_aim_on)
+{
+    trig = trig && auto_shoot;
+}
+if (heat_limit_flag)
+{
+    trig = false;
+}
+link->cmd.friction_on = fric;
+link->cmd.trigger_on  = trig;
     }
     else if (link->active_source == RC_SOURCE_VTM && vt != NULL)
     {

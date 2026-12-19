@@ -4,12 +4,12 @@
 #include "VTM03.h"
 
 #define IKP 500.0f
-#define IKI 1.0f // 5.5f
-#define IKD 1.0f
+#define IKI 8.0f // 5.5f
+#define IKD 0.0f
 
-#define EKP 1.0f
-#define EKI 0.01f
-#define EKD 2.0f
+#define EKP 1.4f
+#define EKI 0.005f
+#define EKD 1.0f  
 
 /* 外环积分限幅严格远小于 EKP*180，彻底杜绝 360° 环面积分死锁疯转 */
 #define EPID_MAX_IOUT 25.0f
