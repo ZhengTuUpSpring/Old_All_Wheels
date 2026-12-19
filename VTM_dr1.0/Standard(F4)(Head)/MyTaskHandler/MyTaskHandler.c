@@ -74,11 +74,15 @@ void StartPitchTask(void *argument)
 	}
 
 	uint32_t last_reenable_ms = HAL_GetTick();
+	uint32_t last_auto_rx_cnt = Auto.rx_cnt;
+	bool     prev_auto_active = false;
 	for (;;)
 	{
 		/* 若电机晚于主控上电或运行中掉使能，每 200ms 自动清错并重使能 */
 		if (DM_4310.dm.status != Enable)
 		{
+			prev_auto_active = false;
+			last_auto_rx_cnt = Auto.rx_cnt;
 			uint32_t now = HAL_GetTick();
 			if ((now - last_reenable_ms) >= 200U)
 			{
@@ -88,13 +92,26 @@ void StartPitchTask(void *argument)
 				DM_Motor_Enable(&DM_4310.dm);
 			}
 		}
-		else if (RC_Link.cmd.auto_aim_on)
-		{
-			DM_4310_Pitch_Control(&DM_4310, RC_Link.cmd.pitch_input, Auto.Pitch, Auto.flag);
-		}
 		else
 		{
-			DM_4310_Pitch_Control(&DM_4310, RC_Link.cmd.pitch_input, 0, 0);
+			bool auto_active = (RC_Link.cmd.auto_aim_on && Auto.online && (Auto.flag == 1));
+			if (auto_active)
+			{
+				bool auto_new_frame = false;
+				if (!prev_auto_active || (Auto.rx_cnt != last_auto_rx_cnt))
+				{
+					auto_new_frame   = true;
+					last_auto_rx_cnt = Auto.rx_cnt;
+				}
+				/* 视觉 0x520 约定抬头为正、低头为负；4310 电机角度减小为抬头、增大为低头，故必须取负号 -Auto.Pitch */
+				DM_4310_Pitch_Control(&DM_4310, RC_Link.cmd.pitch_input, -Auto.Pitch, true, auto_new_frame);
+			}
+			else
+			{
+				last_auto_rx_cnt = Auto.rx_cnt;
+				DM_4310_Pitch_Control(&DM_4310, RC_Link.cmd.pitch_input, 0.0f, false, false);
+			}
+			prev_auto_active = auto_active;
 		}
 		vTaskDelay(pdMS_TO_TICKS(2));
 	}

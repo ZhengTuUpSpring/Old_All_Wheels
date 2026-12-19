@@ -38,6 +38,11 @@ static bool  gimbal_pos_inited       = false;
 static bool  gimbal_boot_centered    = false;
 static bool  gimbal_centering_active = false;
 
+/* 自瞄 Yaw 新帧步进参数 (Keil Watch 可直接在线精调) */
+volatile float gYawAutoGain     = 0.6f; /* 新帧阻尼增益 (防相机延迟过冲) *///原本0.35f
+volatile float gYawAutoDeadband = 0.20f; /* 死区(°) */
+volatile float gYawAutoMaxStep  = 6.0f;  /* 单帧最大步进(°) */
+
 static inline float wrap_angle_0_360(float deg)
 {
     while (deg >= 360.0f) deg -= 360.0f;
@@ -120,7 +125,7 @@ void Gimbal_Reset(gm6020_handle_t *gm6020, float coordinate_angle, bool imu_onli
     SendGimbalInstruction(txbuf);
 }
 
-bool Gimbal_Control(gm6020_handle_t *gm6020, float coordinate_angle, int16_t speed, uint8_t sw, float angle_diff, bool auto_flag)
+bool Gimbal_Control(gm6020_handle_t *gm6020, float coordinate_angle, int16_t speed, uint8_t sw, float angle_diff, bool auto_flag, bool auto_new_frame)
 {
     if (gm6020 == NULL)
         return false;
@@ -153,7 +158,26 @@ bool Gimbal_Control(gm6020_handle_t *gm6020, float coordinate_angle, int16_t spe
     if (auto_flag == 1)
     {
         gimbal_centering_active = false;
-        gimbal_target_pos = angle_diff + coordinate_angle;
+        if (auto_new_frame)
+        {
+            float db = gYawAutoDeadband;
+            if (angle_diff >= db || angle_diff <= -db)
+            {
+                float gain = gYawAutoGain;
+                if (gain < 0.0f)      gain = 0.0f;
+                else if (gain > 1.0f) gain = 1.0f;
+
+                float step = gain * angle_diff;
+                float max_step = gYawAutoMaxStep;
+                if (max_step > 0.0f)
+                {
+                    if (step > max_step)       step = max_step;
+                    else if (step < -max_step) step = -max_step;
+                }
+                gimbal_target_pos = coordinate_angle + step;
+            }
+        }
+        /* 两帧视觉数据之间保持 gimbal_target_pos 不变，避免旧帧反复累加 */
     }
     else if (gimbal_centering_active)
     {

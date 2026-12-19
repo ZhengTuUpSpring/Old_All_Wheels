@@ -75,6 +75,8 @@ void StartGimbalTask(void *argument)
 {
     /* yaw 轴 6020 反馈频率 1kHz，超过该时间未收到反馈即认为电机还没上电/掉线 */
     const TickType_t xWaitTime = pdMS_TO_TICKS(5);
+    uint32_t last_auto_rx_cnt = Auto.rx_cnt;
+    bool     prev_auto_active = false;
 
     for (;;)
     {
@@ -88,17 +90,28 @@ void StartGimbalTask(void *argument)
                 Hip.online = false;
             }
 
-            if (RC_Link.cmd.auto_aim_on)
+            bool auto_active = (RC_Link.cmd.auto_aim_on && Auto.online && (Auto.flag == 1));
+            if (auto_active)
             {
-                Gimbal_Control(&Gimbal, Hip.hp.yaw, RC_Link.cmd.yaw_input, RC_Link.cmd.chassis_mode, -Auto.Yaw, Auto.flag);
+                bool auto_new_frame = false;
+                if (!prev_auto_active || (Auto.rx_cnt != last_auto_rx_cnt))
+                {
+                    auto_new_frame   = true;
+                    last_auto_rx_cnt = Auto.rx_cnt;
+                }
+                Gimbal_Control(&Gimbal, Hip.hp.yaw, RC_Link.cmd.yaw_input, RC_Link.cmd.chassis_mode, -Auto.Yaw, true, auto_new_frame);
             }
             else
             {
-                Gimbal_Control(&Gimbal, Hip.hp.yaw, RC_Link.cmd.yaw_input, RC_Link.cmd.chassis_mode, 0, 0);
+                last_auto_rx_cnt = Auto.rx_cnt;
+                Gimbal_Control(&Gimbal, Hip.hp.yaw, RC_Link.cmd.yaw_input, RC_Link.cmd.chassis_mode, 0.0f, false, false);
             }
+            prev_auto_active = auto_active;
         }
         else
         {
+            prev_auto_active = false;
+            last_auto_rx_cnt = Auto.rx_cnt;
             Gimbal_Reset(&Gimbal, Hip.hp.yaw, Hip.online);
         }
 		vTaskDelay(pdMS_TO_TICKS(2));
@@ -131,12 +144,27 @@ void StartHipnucTask(void *argument)
 
         Hipnuc_UpdateStatus(&Hip);
 
-        if (got_valid)
-        {
-            memcpy(&txbuf[0], &Hip.hp.yaw, sizeof(Hip.hp.yaw));
-            memcpy(&txbuf[4], &Hip.hp.pitch, sizeof(Hip.hp.pitch));
-            SendIMUInitInstruction(txbuf);
-        }
+//        if (got_valid)
+//        {
+//            memcpy(&txbuf[0], &Hip.hp.yaw, sizeof(Hip.hp.yaw));
+//            memcpy(&txbuf[4], &Hip.hp.pitch, sizeof(Hip.hp.pitch));
+//            SendIMUInitInstruction(txbuf);
+//        }
+				
+				if (got_valid)
+{
+    float tx_yaw   = Hip.hp.yaw;    /* Yaw 方向反了就改成 -Hip.hp.yaw */
+    float tx_pitch = Hip.hp.pitch;  /* Pitch 方向反了就改成 -Hip.hp.pitch */
+
+    /* 如果视觉要弧度(rad)而不是角度(°)，把下面两行取消注释：
+    tx_yaw   *= 0.0174532925f;
+    tx_pitch *= 0.0174532925f;
+    */
+
+    memcpy(&txbuf[0], &tx_yaw, sizeof(tx_yaw));
+    memcpy(&txbuf[4], &tx_pitch, sizeof(tx_pitch));
+    SendIMUInitInstruction(txbuf);
+}
     }
 }
 

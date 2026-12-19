@@ -8,8 +8,8 @@ DM_4310_Handle_t DM_4310;
  * 上位机已在水平位置设零点并存入 Flash，故 HOME=0。
  * 上电目标是 0（回零点），由"缓速斜坡靠近保护"保证不猛冲、不顶死、不发烫。 */
 #define PITCH_HOME_ANGLE 0.0f       /* 水平零点（上位机已设，dm.Position≈0） */
-#define PITCH_UP_RANGE   24.48f     /* 相对零点往上行程，按需实测微调 */
-#define PITCH_DOWN_RANGE 24.47f     /* 相对零点往下行程，按需实测微调 */
+#define PITCH_UP_RANGE   20.5f      /* +方向(物理低头)软限位，比实测物理极限 22.1° 留 1.6° 余量防堵转 */
+#define PITCH_DOWN_RANGE 24.47f     /* -方向(物理抬头)软限位，按需实测微调 */
 
 #define PITCH_MAX_ANGLE (PITCH_HOME_ANGLE + PITCH_UP_RANGE)
 #define PITCH_MIN_ANGLE (PITCH_HOME_ANGLE - PITCH_DOWN_RANGE)
@@ -41,12 +41,17 @@ volatile float   gMitGravK     = 0.30f;  /* 实测水平位维持力矩约 +0.29
 volatile uint8_t gDmCtrlMode   = 0;      /* 开机读到的电机模式：1=MIT 2=PosVel 3=Vel */
 volatile float   gPitchMitTorq = 0.0f;   /* MIT 实际下发前馈力矩 t_ff (N·m) */
 
-/* ============ pitch 遥控/回零诊断变量（Keil Watch 直接看）============ */
-volatile int16_t gPitchSpeedIn   = 0;
-volatile float   gPitchPosTarget = 0.0f;
-volatile float   gPitchReal      = 0.0f;
-volatile float   gPitchTargetVel = 0.0f;
-volatile uint8_t gPitchAutoFlag  = 0;
+/* ============ pitch 遥控/回零/自瞄诊断变量（Keil Watch 直接看/在线调参）============ */
+volatile int16_t gPitchSpeedIn      = 0;
+volatile float   gPitchPosTarget    = 0.0f;
+volatile float   gPitchReal         = 0.0f;
+volatile float   gPitchTargetVel    = 0.0f;
+volatile uint8_t gPitchAutoFlag     = 0;
+volatile uint8_t gPitchAutoAbsMode  = 0U;    /* 0=相对误差模式(默认，匹配视觉 0x520 差值)，1=绝对目标角模式(Watch 可一键切换) */
+volatile float   gPitchAutoOffset   = 0.0f;  /* 绝对模式下静态零偏补偿(°)，用于对齐 Hip.hp.pitch 与 4310 零点差 */
+volatile float   gPitchAutoGain     = 0.30f; /* 自瞄新帧步进增益(Watch 可在 0.2~0.8 精调快慢) */
+volatile float   gPitchAutoDeadband = 0.20f; /* 自瞄死区(°)，误差小于此值保持稳定防微抖 */
+volatile float   gPitchAutoMaxStep  = 4.0f;  /* 单帧最大步进限幅(°)，防视觉偶发跳变猛甩 */
 
 typedef void (*DM_Motor_Reso_Fun)(DM_Motor_Handle_t *dm, uint8_t *can_rx_buf);
 
@@ -166,8 +171,9 @@ void DM_Motor_Reso_Data(DM_Motor_Handle_t *dm, uint8_t *can_rx_buf)
 
 /* 达妙 4310 MIT 模式 Pitch 控制，签名与 GM6020 版一致，供 StartPitchTask 直接调用。
  * speed: 经 RC_Link 双链路仲裁后的右摇杆 Y / 鼠标 Y，积分成目标角；
- * angle_diff: 自瞄俯仰偏差；auto_flag: 1=自瞄，0=手动。 */
-bool DM_4310_Pitch_Control(DM_4310_Handle_t *dm4310, int16_t speed, float angle_diff, bool auto_flag)
+ * angle_diff: 自瞄相对俯仰偏差(°)；auto_flag: 1=自瞄，0=手动；
+ * auto_new_frame: 1=收到视觉新帧才更新一次目标角，避免 500Hz 控制环反复累加同一旧帧导致撞限位。 */
+bool DM_4310_Pitch_Control(DM_4310_Handle_t *dm4310, int16_t speed, float angle_diff, bool auto_flag, bool auto_new_frame)
 {
 	if (dm4310 == NULL)
 		return false;
@@ -190,10 +196,47 @@ bool DM_4310_Pitch_Control(DM_4310_Handle_t *dm4310, int16_t speed, float angle_
 		inited = 1;
 	}
 
-	/* ---- 目标角更新：遥控积分 / 自瞄叠加 ---- */
+	/* ---- 目标角更新：遥控积分 / 自瞄新帧触发更新 ---- */
 	if (auto_flag)
 	{
-		pos = real + angle_diff;             /* 自瞄：以当前实际角为基准叠加偏差 */
+		if (auto_new_frame)
+		{
+			float db = gPitchAutoDeadband;
+			float gain = gPitchAutoGain;
+			if (gain < 0.0f)      gain = 0.0f;
+			else if (gain > 1.0f) gain = 1.0f;
+
+			float max_step = gPitchAutoMaxStep;
+
+			if (gPitchAutoAbsMode != 0U)
+			{
+				/* 绝对目标角模式：视觉发来的是世界/IMU系绝对俯仰角，直接平滑追向 target，不再累加 real */
+				float target = angle_diff + gPitchAutoOffset;
+				float err = target - pos;
+				if (err >= db || err <= -db)
+				{
+					float step = gain * err;
+					if (max_step > 0.0f)
+					{
+						if (step > max_step)       step = max_step;
+						else if (step < -max_step) step = -max_step;
+					}
+					pos += step;
+				}
+			}
+			else if (angle_diff >= db || angle_diff <= -db)
+			{
+				/* 相对误差模式：基于当前实际角叠加阻尼步进 */
+				float step = gain * angle_diff;
+				if (max_step > 0.0f)
+				{
+					if (step > max_step)       step = max_step;
+					else if (step < -max_step) step = -max_step;
+				}
+				pos = real + step;
+			}
+		}
+		/* 两帧视觉数据之间保持 pos 不变 */
 	}
 	else
 	{

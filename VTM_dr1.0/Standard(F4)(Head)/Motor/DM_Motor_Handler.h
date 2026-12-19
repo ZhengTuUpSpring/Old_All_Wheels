@@ -21,6 +21,6 @@ void DM_Motor_Reso_Data(DM_Motor_Handle_t *dm, uint8_t *can_rx_buf);
 void DM_4310_Agl_LoopControl(DM_4310_Handle_t *dm_4310, float real, float angle);
 void DM_4310_Agl_Vel_LoopControl(DM_4310_Handle_t *dm_4310, float real, float exp, float vel);
 /* 与 GM6020 版 Pitch_Control 同签名，供 StartPitchTask 直接替换，避免与 GM6020 同名函数链接冲突 */
-bool DM_4310_Pitch_Control(DM_4310_Handle_t *dm4310, int16_t speed, float angle_diff, bool auto_flag);
+bool DM_4310_Pitch_Control(DM_4310_Handle_t *dm4310, int16_t speed, float angle_diff, bool auto_flag, bool auto_new_frame);
 
 #endif

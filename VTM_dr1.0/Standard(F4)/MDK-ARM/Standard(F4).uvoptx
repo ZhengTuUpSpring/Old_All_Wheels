@@ -265,6 +265,11 @@
           <WinNumber>1</WinNumber>
           <ItemText>RC_Link</ItemText>
         </Ww>
+        <Ww>
+          <count>22</count>
+          <WinNumber>1</WinNumber>
+          <ItemText>hcan2.Instance-&gt;ESR</ItemText>
+        </Ww>
       </WatchWindow1>
       <Tracepoint>
         <THDelay>0</THDelay>

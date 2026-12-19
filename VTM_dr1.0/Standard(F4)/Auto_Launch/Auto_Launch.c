@@ -21,8 +21,8 @@ bool Recv_Auto_Message(Auto_Launch_t *Auto, uint8_t *buf)
 {
     if (!Auto || !buf)
         return false;
-    Auto->Yaw = (int16_t)(buf[0] << 8 | buf[1]) * 0.10f;
-    Auto->Pitch = (int16_t)(buf[2] << 8 | buf[3]) * 0.02f;
+    Auto->Yaw = (int16_t)(buf[0] << 8 | buf[1]) * 0.01f;
+    Auto->Pitch = (int16_t)(buf[2] << 8 | buf[3]) * 0.01f;
     Auto->flag = (int16_t)(buf[4] << 8 | buf[5]);
     Auto->shoot = (int16_t)(buf[6] << 8 | buf[7]);
     Auto->last_rx_ms = HAL_GetTick();
